@@ -40,10 +40,10 @@ export PATH="$HOME/.config/emacs/bin:$PATH"
 
 # !! Contents within this block are managed by juliaup !!
 
-path=('/home/kofta/.juliaup/bin' $path)
+path=("$HOME/.juliaup/bin" $path)
 export PATH
 # Tab completion for juliaup and julia channel selection
-[ -f "/home/kofta/.julia/juliaup/completions/zsh.zsh" ] && source "/home/kofta/.julia/juliaup/completions/zsh.zsh"
+[ -f "$HOME/.julia/juliaup/completions/zsh.zsh" ] && source "$HOME/.julia/juliaup/completions/zsh.zsh"
 
 # <<< juliaup initialize <<<
 
@@ -52,7 +52,7 @@ export PATH
 #   - the correct directories to the PATH
 #   - auto-completion for the opam binary
 # This section can be safely removed at any time if needed.
-[[ ! -r '/home/kofta/.opam/opam-init/init.zsh' ]] || source '/home/kofta/.opam/opam-init/init.zsh' > /dev/null 2> /dev/null
+[[ ! -r "$HOME/.opam/opam-init/init.zsh" ]] || source "$HOME/.opam/opam-init/init.zsh" > /dev/null 2> /dev/null
 # END opam configuration
 
 # zsh stuff
@@ -163,4 +163,4 @@ eval "$(direnv hook zsh)"
 bindkey -s '^f' "tmux-sessionizer\n"
 
 # opencode
-export PATH=/home/kofta/.opencode/bin:$PATH
+export PATH=$HOME/.opencode/bin:$PATH

@@ -1,63 +1,72 @@
-#!/bin/bash
+#!/usr/bin/env bash
+set -euo pipefail
 
-# Declare the associative array of configuration files
-declare -A CONFIG_FILES=(
-	[scripts]="$HOME/scripts/"
-	[zsh]="$HOME/.zshrc"
-	[niri]="$HOME/.config/niri"
-	[waybar]="$HOME/.config/waybar"
-	[quickshell]="$HOME/.config/quickshell"
-	[hypr]="$HOME/.config/hypr"
-	[wallust]="$HOME/.config/wallust"
-	[gtk]="$HOME/.config/gtk-3.0 $HOME/.config/gtk-4.0"
-	[qt]="$HOME/.config/qt5ct $HOME/.config/qt6ct"
-	[fontconfig]="$HOME/.config/fontconfig"
-	[nvim]="$HOME/.config/nvim"
-	[fastfetch]="$HOME/.config/fastfetch"
-	[cava]="$HOME/.config/cava"
-	[ghostty]="$HOME/.config/ghostty"
-	[tmux]="$HOME/.config/tmux"
-	[tmux - sessionizer]="$HOME/.config/tmux-sessionizer"
-	[doom]="$HOME/.config/doom"
-	[mako]="$HOME/.config/mako"
-)
-
-# Define the backup directory and repository URL
-BACKUP_DIR="$HOME/dotfiles"
-GIT_REPO_URL="git@github.com:koftamainee/dotfiles"
-
-# Create the backup directory if it doesn't exist
-mkdir -p "$BACKUP_DIR"
-rm -rf "${BACKUP_DIR:?}"/*
-
-# Backup each configuration file
-echo "Starting backup..."
-for key in "${!CONFIG_FILES[@]}"; do
-	echo "Backing up ${key}..."
-	for file in ${CONFIG_FILES[$key]}; do
-		if [ -e "$file" ]; then
-			cp -r "$file" "$BACKUP_DIR/"
-		else
-			echo "Warning: $file does not exist."
-		fi
-	done
+backup_dir="$HOME/dotfiles"
+config_dir="$HOME/.config"
+sources=("$HOME/scripts" "$HOME/.zshrc")
+for dir in niri waybar quickshell hypr wallust gtk-3.0 gtk-4.0 qt5ct qt6ct \
+    fontconfig nvim fastfetch cava ghostty tmux tmux-sessionizer doom mako; do
+    sources+=("$config_dir/$dir")
 done
 
-# Navigate to the backup directory
-cd "$BACKUP_DIR" || exit
-
-# Initialize Git repository if not already initialized
-if [ ! -d "$BACKUP_DIR/.git" ]; then
-	echo "Initializing Git repository..."
-	git init
-	git remote add origin "$GIT_REPO_URL"
+mkdir -p "$backup_dir"
+cd "$backup_dir"
+if [[ ! -e .git ]]; then
+    git init -b master
+    git remote add origin git@github.com:koftamainee/dotfiles
 fi
 
-# Add, commit, and push changes to GitHub
-echo "Pushing backups to GitHub..."
-git add .
-git commit -m "Backup on $(date)"
-git branch -M master
-git push -u origin master
+# Check every pending path before copying any source into the checkout.
+pending=$(mktemp)
+trap 'rm -f -- "$pending"' EXIT
+{
+    git diff --no-renames --name-only -z
+    git diff --cached --no-renames --name-only -z
+    git ls-files --others --exclude-standard -z
+} > "$pending"
 
-echo "Backup complete!"
+conflicts=false
+while IFS= read -r -d '' path; do
+    for source in "${sources[@]}"; do
+        name=${source##*/}
+        case "$path" in
+            "$name") live=$source ;;
+            "$name/"*) live="$source/${path#*/}" ;;
+            *) continue ;;
+        esac
+        if [[ ! -e $live && ! -L $live ]]; then
+            continue
+        fi
+        if [[ -L $path && -L $live ]] && [[ $(readlink -- "$path") == "$(readlink -- "$live")" ]]; then
+            continue
+        fi
+        if [[ -f $path && ! -L $path && -f $live && ! -L $live ]] &&
+            [[ $(stat -c %a -- "$path") == "$(stat -c %a -- "$live")" ]] &&
+            cmp -s -- "$path" "$live"; then
+            continue
+        fi
+        printf 'Backup would overwrite a pending change in %s (source: %s)\n' "$path" "$live" >&2
+        conflicts=true
+        break
+    done
+done < "$pending"
+if [[ $conflicts == true ]]; then
+    exit 1
+fi
+
+for source in "${sources[@]}"; do
+    if [[ -e $source ]]; then
+        tar --exclude=.git -C "${source%/*}" -cf - -- "${source##*/}" |
+            tar --no-overwrite-dir -xf -
+    else
+        printf 'Skipping missing source %s\n' "$source" >&2
+    fi
+done
+
+git add --all
+if ! git diff --cached --quiet; then
+    git commit -m "Backup on $(date)"
+fi
+if git rev-parse --verify HEAD >/dev/null 2>&1; then
+    git push -u origin HEAD
+fi

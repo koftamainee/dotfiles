@@ -22,24 +22,7 @@ return {
       require("fidget").setup {}
       require("mason").setup {}
 
-      require("mason-lspconfig").setup {
-        ensure_installed = {
-          "lua_ls",
-          "clangd",
-          "gopls",
-          "pyright",
-          "bashls",
-          "texlab",
-          "dockerls",
-          "neocmake",
-          "jsonls",
-          "yamlls",
-          "taplo",
-          "buf_ls",
-          "elixirls",
-          "zls",
-        },
-      }
+      require("mason-lspconfig").setup {}
 
       vim.lsp.config("*", { capabilities = capabilities })
 

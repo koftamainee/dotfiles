@@ -1,6 +1,8 @@
 #!/bin/bash
 set -eu
 
+export PATH="$HOME/.local/bin:$PATH"
+
 config_home=${XDG_CONFIG_HOME:-"$HOME/.config"}
 cache_home=${XDG_CACHE_HOME:-"$HOME/.cache"}
 
