@@ -316,7 +316,7 @@ spawn-at-startup "steam"
 // To run a shell command (with variables, pipes, etc.), use spawn-sh-at-startup:
 // spawn-sh-at-startup "qs -c ~/source/qs/MyAwesomeShell"
 
-// If screen capture is unavailable, Quickshell requests local blur itself.
+// Blur the live scene behind the rounded regions requested by Quickshell.
 layer-rule {
     match namespace="^glass-launcher$" layer="overlay"
 
@@ -404,6 +404,17 @@ animations {
   }
 }
 
+overview {
+    zoom 0.48
+
+    workspace-shadow {
+        softness 55
+        spread 8
+        offset x=0 y=12
+        color "#0009"
+    }
+}
+
 workspace "1"
 workspace "2"
 workspace "3"
@@ -466,6 +477,13 @@ window-rule {
 
 
 window-rule {
+    match app-id=r#"(?i)^(org\.pulseaudio\.)?pavucontrol$"#
+    open-floating true
+    default-column-width { fixed 940; }
+    default-window-height { fixed 540; }
+}
+
+window-rule {
   match app-id="^(feh|imv|blueman-manager)$"
   open-floating true
   // center-column true
@@ -507,6 +525,7 @@ binds {
 
 
     Mod+Shift+N { spawn "bash" "-c" "~/.config/niri/scripts/dnd.sh"; }
+    Mod+Shift+M repeat=false hotkey-overlay-title="Open Notifications" { spawn-sh "exec ~/.config/niri/scripts/OpenGlassMenu.sh notifications"; }
     Mod+Shift+W hotkey-overlay-title="Choose Wallpaper" { spawn-sh "exec ~/.config/niri/scripts/OpenGlassMenu.sh wallpapers"; }
     Mod+Alt+V hotkey-overlay-title="Open Clipboard History" { spawn-sh "exec ~/.config/niri/scripts/OpenGlassMenu.sh clipboard"; }
     Mod+Shift+G { spawn "~/.config/niri/scripts/gamemode.sh"; }
@@ -552,6 +571,7 @@ binds {
     // You can also move the mouse into the top-left hot corner,
     // or do a four-finger swipe up on a touchpad.
     Mod+O repeat=false { toggle-overview; }
+    Mod+P repeat=false hotkey-overlay-title="Open Volume Control" { spawn "pavucontrol"; }
 
     Mod+Q repeat=false { close-window; }
 
@@ -718,7 +738,8 @@ binds {
     // Makes the column "fill the rest of the space".
     Mod+Ctrl+F { expand-column-to-available-width; }
 
-    Mod+C { center-column; }
+    Mod+Alt+C { center-column; }
+    Mod+C repeat=false hotkey-overlay-title="Open Calculator" { spawn-sh "exec ~/.config/niri/scripts/OpenGlassMenu.sh calculator"; }
 
     // Center all fully visible columns on screen.
     Mod+Ctrl+C { center-visible-columns; }
