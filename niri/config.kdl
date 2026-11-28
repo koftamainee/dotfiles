@@ -308,7 +308,7 @@ spawn-at-startup "waybar"
 spawn-sh-at-startup "exec qs -n -p ~/.config/quickshell/glass-launcher"
 spawn-at-startup "wl-paste" "--type" "text" "--watch" "cliphist" "store"
 spawn-at-startup "wl-paste" "--type" "image" "--watch" "cliphist" "store"
-spawn-at-startup "Telegram"
+// spawn-at-startup "Telegram" 
 spawn-at-startup "firefox"
 spawn-at-startup "happ"
 spawn-at-startup "steam"
@@ -431,7 +431,7 @@ workspace "6"
 window-rule {
     match app-id="org.telegram.desktop"
     open-on-workspace "3"
-    open-focused false
+    open-focused true
 }
 
 
