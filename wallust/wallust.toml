@@ -1,0 +1,7 @@
+backend = "fastresize"
+color_space = "lab"
+palette = "dark16"
+
+[templates.dotfiles]
+template = "dotfiles.json"
+target = "~/.cache/wallust/dotfiles-colors.json"

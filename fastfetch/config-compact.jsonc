@@ -4,8 +4,8 @@
         "source": "$HOME/.config/fastfetch/logo.txt",
         "type": "file",
         "color": {
-            "1": "white",
-            "2": "red"
+            "1": "#e8e4da",
+            "2": "#c81e2e"
         } 
     },
     "display": {
@@ -25,41 +25,41 @@
         {
             "type": "kernel",
             "key": " ",
-            "keyColor": "yellow"
+            "keyColor": "#d0a46e" // wallust:gold
         },
         {
             "type": "wm",
             "key": " ",
-            "keyColor": "blue"
+            "keyColor": "#80bfdd" // wallust:sky
         },
         {
             "type": "shell",
             "key": " ",
-            "keyColor": "yellow"
+            "keyColor": "#d0a46e" // wallust:gold
         },
         {
             "type": "terminal",
             "key": " ",
-            "keyColor": "blue"
+            "keyColor": "#80bfdd" // wallust:sky
         },
         /*
         {
             "type": "packages",
             "key": "󰏖 ",
-            "keyColor": "yellow"
+            "keyColor": "#d0a46e" // wallust:gold
         },
         */
         {
             "type": "memory",
             "key": "󰍛 ",
-            "keyColor": "magenta",
+            "keyColor": "#d4a0c8", // wallust:lilac
             // format: used / total
             "format": "{1} / {2}"
         },
         {
             "type": "uptime",
             "key": "󰔛 ",
-            "keyColor": "green"
+            "keyColor": "#7fe0cc" // wallust:mint
         },
         {
             "type": "custom",

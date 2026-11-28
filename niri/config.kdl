@@ -303,7 +303,9 @@ spawn-at-startup "/usr/bin/gnome-keyring-daemon" "--start" "--components=secrets
 
 spawn-at-startup "awww-daemon"
 spawn-at-startup "mako"
+spawn-sh-at-startup "exec ~/.config/niri/scripts/IdleLock.sh"
 spawn-at-startup "waybar"
+spawn-sh-at-startup "exec qs -n -p ~/.config/quickshell/glass-launcher"
 spawn-at-startup "wl-paste" "--type" "text" "--watch" "cliphist" "store"
 spawn-at-startup "wl-paste" "--type" "image" "--watch" "cliphist" "store"
 spawn-at-startup "Telegram"
@@ -311,6 +313,15 @@ spawn-at-startup "firefox"
 
 // To run a shell command (with variables, pipes, etc.), use spawn-sh-at-startup:
 // spawn-sh-at-startup "qs -c ~/source/qs/MyAwesomeShell"
+
+// If screen capture is unavailable, Quickshell requests local blur itself.
+layer-rule {
+    match namespace="^glass-launcher$" layer="overlay"
+
+    background-effect {
+        xray false
+    }
+}
 
 hotkey-overlay {
     // Uncomment this line to disable the "Important Hotkeys" pop-up at startup.
@@ -486,8 +497,8 @@ binds {
 
 
     Mod+Shift+N { spawn "bash" "-c" "~/.config/niri/scripts/dnd.sh"; }
-    Mod+Shift+W { spawn "bash" "-c" "~/.config/niri/scripts/WallpaperSelect.sh"; }
-    Mod+Alt+V { spawn "~/.config/niri/scripts/ClipManager.sh"; }
+    Mod+Shift+W hotkey-overlay-title="Choose Wallpaper" { spawn-sh "exec ~/.config/niri/scripts/OpenGlassMenu.sh wallpapers"; }
+    Mod+Alt+V hotkey-overlay-title="Open Clipboard History" { spawn-sh "exec ~/.config/niri/scripts/OpenGlassMenu.sh clipboard"; }
     Mod+Shift+G { spawn "~/.config/niri/scripts/gamemode.sh"; }
 
     // greatest niri maps ever
@@ -499,7 +510,7 @@ binds {
     Mod+E { spawn "emacsclient" "-c"; }
 
     Mod+Return hotkey-overlay-title="Open a Terminal: ghostty" { spawn "ghostty"; }
-    Mod+Space hotkey-overlay-title="Run an Application: rofi" { spawn-sh "rofi -show drun"; }
+    Mod+Space hotkey-overlay-title="Open Glass Launcher" { spawn-sh "exec ~/.config/niri/scripts/OpenGlassMenu.sh open"; }
 
     // Use spawn-sh to run a shell command. Do this if you need pipes, multiple commands, etc.
     // Note: the entire command goes as a single argument. It's passed verbatim to `sh -c`.
@@ -550,7 +561,8 @@ binds {
     Mod+Shift+H     { move-column-left; }
     Mod+Shift+J     { move-window-down; }
     Mod+Shift+K     { move-window-up; }
-    Mod+Shift+L     { move-column-right; }
+    Mod+Alt+L hotkey-overlay-title="Lock Screen" { spawn-sh "exec ~/.config/niri/scripts/LockScreen.sh"; }
+    Mod+Shift+L hotkey-overlay-title="Open Power Menu" { spawn-sh "exec ~/.config/niri/scripts/OpenGlassMenu.sh power"; }
 
     // Alternative commands that move across workspaces when reaching
     // the first or last window in a column.

@@ -132,7 +132,7 @@ alias srb='systemctl reboot'
 alias sus='systemctl suspend'
 
 # anime
-alias ff='fastfetch -c ~/.config/fastfetch/config-compact.jsonc --logo-color-1 "#c81e2e"'
+alias ff='fastfetch -c ~/.config/fastfetch/config-compact.jsonc'
 alias yolo='sudo pacman -Syu --noconfirm && paru -Syua --devel --noconfirm'
 alias wttr='curl "wttr.in/Moscow"'
 

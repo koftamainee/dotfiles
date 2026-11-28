@@ -156,6 +156,54 @@
 (after! mwheel
   (pixel-scroll-precision-mode 1))
 
+(after! evil
+  (defun kofta/evil-move-selected-lines (direction)
+    "Move the Visual line selection one line in DIRECTION."
+    (let* ((start (marker-position evil-visual-beginning))
+           (last-line (save-excursion
+                        (evil-visual-goto-end)
+                        (line-beginning-position)))
+           (end (save-excursion
+                  (goto-char last-line)
+                  (line-end-position)))
+           (backward (< (evil-visual-direction) 0))
+           (new-start
+            (cond
+             ((and (< direction 0) (> start (point-min)))
+              (let ((previous (save-excursion
+                                (goto-char start)
+                                (line-beginning-position 0))))
+                (atomic-change-group
+                  (transpose-regions previous (1- start) start end))
+                previous))
+             ((and (> direction 0) (< (1+ end) (point-max)))
+              (let ((next-end (save-excursion
+                                (goto-char (1+ end))
+                                (line-end-position))))
+                (atomic-change-group
+                  (transpose-regions start end (1+ end) next-end))
+                (+ start (- next-end end)))))))
+      (when new-start
+        (let ((new-last (+ new-start (- last-line start))))
+          (if backward
+              (evil-visual-make-selection new-last new-start 'line)
+            (evil-visual-make-selection new-start new-last 'line))))))
+
+  (defun kofta/evil-visual-move-lines-down ()
+    (interactive)
+    (if (eq (evil-visual-type) 'line)
+        (kofta/evil-move-selected-lines 1)
+      (call-interactively #'evil-join)))
+
+  (defun kofta/evil-visual-move-lines-up ()
+    (interactive)
+    (if (eq (evil-visual-type) 'line)
+        (kofta/evil-move-selected-lines -1)
+      (call-interactively #'evil-lookup)))
+
+  (map! :v "J" #'kofta/evil-visual-move-lines-down
+        :v "K" #'kofta/evil-visual-move-lines-up))
+
 (setq citar-bibliography       '("~/dev/emacs/references.bib")
       citar-library-paths      '("~/dev/emacs/papers")
       citar-notes-paths        '("~/dev/emacs/notes")

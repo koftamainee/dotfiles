@@ -57,6 +57,10 @@ return {
         variables = { italic = true },
       },
       terminal_colors = true,
+      custom_palette = function()
+        local ok, palette = pcall(dofile, vim.fn.stdpath("config") .. "/lua/wallust_palette.lua")
+        return ok and palette or {}
+      end,
     },
     config = function(_, opts)
       require("tokyodark").setup(opts)

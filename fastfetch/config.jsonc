@@ -14,110 +14,110 @@
     {
     "type": "os",
     "key": " DISTRO",
-    "keyColor": "yellow"
+    "keyColor": "#d0a46e" // wallust:gold
     },
     {
     "type": "kernel",
     "key": "│ ├",
-    "keyColor": "yellow"
+    "keyColor": "#d0a46e" // wallust:gold
     },
     {
     "type": "packages",
     "key": "│ ├󰏖",
-    "keyColor": "yellow"
+    "keyColor": "#d0a46e" // wallust:gold
     },
     {
     "type": "shell",
     "key": "│ └",
-    "keyColor": "yellow"
+    "keyColor": "#d0a46e" // wallust:gold
     },
     {
     "type": "wm",
     "key": " DE/WM",
-    "keyColor": "blue"
+    "keyColor": "#80bfdd" // wallust:sky
     },
     {
     "type": "wmtheme",
     "key": "│ ├󰉼",
-    "keyColor": "blue"
+    "keyColor": "#80bfdd" // wallust:sky
     },
     {
     "type": "icons",
     "key": "│ ├󰀻",
-    "keyColor": "blue"
+    "keyColor": "#80bfdd" // wallust:sky
     },
     {
         "type": "cursor",
         "key": "│ ├",
-        "keyColor": "blue",
+        "keyColor": "#80bfdd", // wallust:sky
     },
     {
         "type": "terminalfont",
         "key": "│ ├",
-        "keyColor": "blue",
+        "keyColor": "#80bfdd", // wallust:sky
     },
     {
     "type": "terminal",
     "key": "│ └",
-    "keyColor": "blue"
+    "keyColor": "#80bfdd" // wallust:sky
     },
     {
     "type": "host",
     "key": "󰌢 SYSTEM",
-    "keyColor": "green"
+    "keyColor": "#7fe0cc" // wallust:mint
     },
     {
     "type": "cpu",
     "key": "│ ├󰻠",
-    "keyColor": "green"
+    "keyColor": "#7fe0cc" // wallust:mint
     },
     {
     "type": "gpu",
     "key": "│ ├󰻑",
     "format": "{2}",
-    "keyColor": "green"
+    "keyColor": "#7fe0cc" // wallust:mint
     },
     {
             "type": "display",
     "key": "│ ├󰍹",
-    "keyColor": "green",
+    "keyColor": "#7fe0cc", // wallust:mint
     "compactType": "original-with-refresh-rate"
     },
     {
     "type": "memory",
     "key": "│ ├󰾆",
-    "keyColor": "green"
+    "keyColor": "#7fe0cc" // wallust:mint
     },
     {
     "type": "swap",
     "key": "│ ├󰓡",
-    "keyColor": "green"
+    "keyColor": "#7fe0cc" // wallust:mint
     },
     {
     "type": "uptime",
     "key": "│ ├󰅐",
-    "keyColor": "green"
+    "keyColor": "#7fe0cc" // wallust:mint
     },
     {
     "type": "display",
     "key": "│ └󰍹",
-    "keyColor": "green"
+    "keyColor": "#7fe0cc" // wallust:mint
     },
     {
     "type": "sound",
     "key": " AUDIO",
     "format": "{2}",
-    "keyColor": "magenta"
+    "keyColor": "#d4a0c8" // wallust:lilac
     },
     {
     "type": "player",
     "key": "│ ├󰥠",
-    "keyColor": "magenta"
+    "keyColor": "#d4a0c8" // wallust:lilac
     },
     {
     "type": "media",
     "key": "│ └󰝚",
-    "keyColor": "magenta"
+    "keyColor": "#d4a0c8" // wallust:lilac
     },
     {
     "type": "custom",

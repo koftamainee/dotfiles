@@ -18,93 +18,93 @@
   {
     "type": "os",
     "key": " DISTRO",
-    "keyColor": "31",
+    "keyColor": "#f16a76", // wallust:rim
   },
   {
     "type": "kernel",
     "key": " ├  ",
-    "keyColor": "31",
+    "keyColor": "#f16a76", // wallust:rim
   },
   {
     "type": "packages",
     "key": " ├ 󰏖 ",
-    "keyColor": "31",
+    "keyColor": "#f16a76", // wallust:rim
   },
   {
     "type": "shell",
     "key": " └  ",
-    "keyColor": "31",
+    "keyColor": "#f16a76", // wallust:rim
   },
   "break",
   {
     "type": "wm",
     "key": " DE/WM",
-    "keyColor": "32",
+    "keyColor": "#7fe0cc", // wallust:mint
   },
   {
     "type": "wmtheme",
     "key": " ├ 󰉼 ",
-    "keyColor": "32",
+    "keyColor": "#7fe0cc", // wallust:mint
   },
   {
     "type": "icons",
     "key": " ├ 󰀻 ",
-    "keyColor": "32",
+    "keyColor": "#7fe0cc", // wallust:mint
   },
   {
     "type": "cursor",
     "key": " ├  ",
-    "keyColor": "32",
+    "keyColor": "#7fe0cc", // wallust:mint
   },
   {
     "type": "terminal",
     "key": " ├  ",
-    "keyColor": "32",
+    "keyColor": "#7fe0cc", // wallust:mint
   },
   {
     "type": "terminalfont",
     "key": " └  ",
-    "keyColor": "32",
+    "keyColor": "#7fe0cc", // wallust:mint
   },
   "break",
   {
     "type": "host",
     "format": "{2}",
     "key": "󰌢 SYSTEM",
-    "keyColor": "33",
+    "keyColor": "#d0a46e", // wallust:gold
   },
   {
     "type": "cpu",
     "format": "{1} ({3}) @ {7} GHz",
     "key": " ├  ",
-    "keyColor": "33",
+    "keyColor": "#d0a46e", // wallust:gold
   },
   {
     "type": "gpu",
     "format": "{2}",
     "key": " ├ 󰢮 ",
-    "keyColor": "33",
+    "keyColor": "#d0a46e", // wallust:gold
   },
   {
     "type": "memory",
     "key": " ├  ",
-    "keyColor": "33",
+    "keyColor": "#d0a46e", // wallust:gold
   },
   {
     "type": "swap",
     "key": " ├ 󰓡 ",
-    "keyColor": "33",
+    "keyColor": "#d0a46e", // wallust:gold
   },
   {
     "type": "disk",
     "key": " ├ 󰋊 ",
-    "keyColor": "33",
+    "keyColor": "#d0a46e", // wallust:gold
   },
   {
     "type": "display",
     "key": " └  ",
     "compactType": "original-with-refresh-rate",
-    "keyColor": "33",
+    "keyColor": "#d0a46e", // wallust:gold
   },
   "break",
   "break",
