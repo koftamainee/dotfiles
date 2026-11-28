@@ -310,6 +310,8 @@ spawn-at-startup "wl-paste" "--type" "text" "--watch" "cliphist" "store"
 spawn-at-startup "wl-paste" "--type" "image" "--watch" "cliphist" "store"
 spawn-at-startup "Telegram"
 spawn-at-startup "firefox"
+spawn-at-startup "happ"
+spawn-at-startup "steam"
 
 // To run a shell command (with variables, pipes, etc.), use spawn-sh-at-startup:
 // spawn-sh-at-startup "qs -c ~/source/qs/MyAwesomeShell"
@@ -407,6 +409,7 @@ workspace "2"
 workspace "3"
 workspace "4"
 workspace "5"
+workspace "6"
 
 
 // Window rules let you adjust behavior for individual windows.
@@ -417,6 +420,7 @@ workspace "5"
 window-rule {
     match app-id="org.telegram.desktop"
     open-on-workspace "3"
+    open-focused false
 }
 
 
@@ -436,6 +440,12 @@ window-rule {
 window-rule {
     match app-id="steam"
     open-on-workspace "5"
+    open-focused false
+}
+
+window-rule {
+    match app-id=r#"(?i)^happ(?:\.desktop)?$"#
+    open-on-workspace "6"
     open-focused false
 }
 
