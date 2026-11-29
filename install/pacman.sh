@@ -7,7 +7,7 @@ packages=(
     xdg-desktop-portal xdg-desktop-portal-gnome xdg-desktop-portal-gtk
     polkit-gnome gnome-keyring awww mako libnotify swayidle hyprlock swaylock
     wl-clipboard cliphist libqalculate brightnessctl playerctl
-    pipewire pipewire-pulse wireplumber power-profiles-daemon
+    pipewire pipewire-audio pipewire-pulse wireplumber sound-theme-freedesktop power-profiles-daemon
     ghostty nautilus blueman bluez bluez-utils pavucontrol firefox telegram-desktop steam
     qt5ct qt6ct kvantum kvantum-qt5 orchis-theme papirus-icon-theme
     adwaita-fonts inter-font ttf-firacode-nerd noto-fonts-cjk noto-fonts-emoji

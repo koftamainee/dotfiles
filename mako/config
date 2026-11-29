@@ -45,3 +45,12 @@ invisible=1
 
 [app-name="Screen Lock"]
 default-timeout=60000
+
+[app-name="Glass Timer Alarm"]
+default-timeout=0
+invisible=0
+group-by=none
+layer=overlay
+history=0
+markup=0
+on-button-left=invoke-default-action

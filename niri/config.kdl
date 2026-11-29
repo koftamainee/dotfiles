@@ -309,7 +309,7 @@ spawn-sh-at-startup "exec qs -n -p ~/.config/quickshell/glass-launcher"
 spawn-at-startup "wl-paste" "--type" "text" "--watch" "cliphist" "store"
 spawn-at-startup "wl-paste" "--type" "image" "--watch" "cliphist" "store"
 // spawn-at-startup "Telegram" 
-spawn-at-startup "firefox"
+spawn-sh-at-startup "exec ~/.config/niri/scripts/LaunchFirefox.sh"
 spawn-at-startup "happ"
 spawn-at-startup "steam"
 
@@ -452,6 +452,7 @@ window-rule {
     match app-id="steam"
     open-on-workspace "5"
     open-focused false
+    open-maximized-to-edges true
 }
 
 window-rule {
@@ -463,6 +464,7 @@ window-rule {
 window-rule {
     match app-id="firefox"
     open-on-workspace "2"
+    open-maximized-to-edges true
 }
 
 
@@ -539,7 +541,8 @@ binds {
     Mod+E { spawn "emacsclient" "-c"; }
 
     Mod+Return hotkey-overlay-title="Open a Terminal: ghostty" { spawn "ghostty"; }
-    Mod+Space hotkey-overlay-title="Open Glass Launcher" { spawn-sh "exec ~/.config/niri/scripts/OpenGlassMenu.sh open"; }
+    Mod+Space hotkey-overlay-title="Search Applications" { spawn-sh "exec ~/.config/niri/scripts/OpenGlassMenu.sh open"; }
+    Ctrl+Return repeat=false hotkey-overlay-title="Open Command Palette" { spawn-sh "exec ~/.config/niri/scripts/OpenGlassMenu.sh commands"; }
 
     // Use spawn-sh to run a shell command. Do this if you need pipes, multiple commands, etc.
     // Note: the entire command goes as a single argument. It's passed verbatim to `sh -c`.
@@ -739,7 +742,6 @@ binds {
     Mod+Ctrl+F { expand-column-to-available-width; }
 
     Mod+Alt+C { center-column; }
-    Mod+C repeat=false hotkey-overlay-title="Open Calculator" { spawn-sh "exec ~/.config/niri/scripts/OpenGlassMenu.sh calculator"; }
 
     // Center all fully visible columns on screen.
     Mod+Ctrl+C { center-visible-columns; }

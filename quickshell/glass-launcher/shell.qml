@@ -7,25 +7,101 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
 import "palette.js" as Theme
+import "timer-input.js" as TimerInput
+import "open-files.js" as OpenFiles
+import "keyboard-layout.js" as Layout
 
 ShellRoot {
     id: root
     property string focusedOutput: ""
     property string mode: "open"
+    property string initialQuery: ""
     readonly property bool clipboardMode: mode === "clipboard"
     readonly property bool wallpaperMode: mode === "wallpapers"
     readonly property bool notificationsMode: mode === "notifications"
+    readonly property bool fileMode: mode === "files"
+    readonly property bool timerMode: mode === "timer"
     readonly property bool calculatorMode: mode === "calculator"
     readonly property bool powerMode: mode === "power"
+    property string micLabel: "Mic"
     readonly property var powerActions: [
         { name: "Shutdown", action: "poweroff", glyph: "⏻", confirm: true },
         { name: "Reboot", action: "reboot", glyph: "↻", confirm: true },
         { name: "Sleep", action: "sleep", glyph: "☾", confirm: false },
         { name: "Lock", action: "lock", glyph: "⊙", confirm: false }
     ]
+    readonly property var systemCommands: [
+        { name: "Calculator", mode: "calculator", icon: "accessories-calculator", aliases: "calc калькулятор" },
+        { name: "Timer", mode: "timer", icon: "chronometer", aliases: "таймер" },
+        { name: "Open File", mode: "files", icon: "document-open", aliases: "открыть файл" },
+        { name: "Port", mode: "port", icon: "network-wired", aliases: "localhost listener socket порт" },
+        { name: "Keep Awake", mode: "keepawake", icon: "preferences-system-power", aliases: "keepawake idle sleep сон" },
+        { name: micLabel, mode: "mic", icon: "audio-input-microphone", aliases: "microphone mute микрофон" }
+    ]
     readonly property bool wideMenu: clipboardMode || wallpaperMode
     readonly property var apps: DesktopEntries.applications.values
     property var launchCounts: ({})
+    property int lastPort: 8080
+    property double awakeUntil: 0
+    property bool awakeInhibited: false
+
+    function notifyKeepAwake(message: string): void {
+        Quickshell.execDetached(["notify-send", "--app-name=Glass Launcher", "--", message]);
+    }
+
+    function setKeepAwake(seconds: double): void {
+        awakeUntil = seconds ? Date.now() + seconds * 1000 : 0;
+        if (!seconds) notifyKeepAwake("Automatic idle actions restored");
+        else if (awakeInhibited) notifyKeepAwake("Keeping system awake for " + TimerInput.durationText(seconds));
+    }
+
+    Timer {
+        running: root.awakeUntil > 0
+        interval: 1000
+        repeat: true
+        onTriggered: {
+            if (Date.now() >= root.awakeUntil) root.awakeUntil = 0;
+        }
+    }
+
+    PanelWindow {
+        id: awakeSurface
+        visible: root.awakeUntil > 0
+        implicitWidth: 1
+        implicitHeight: 1
+        color: "transparent"
+        exclusionMode: ExclusionMode.Ignore
+        mask: Region {}
+        WlrLayershell.namespace: "glass-keepawake"
+        WlrLayershell.layer: WlrLayer.Overlay
+        WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+        IdleInhibitor {
+            window: awakeSurface
+            enabled: awakeSurface.visible
+        }
+    }
+
+    Process {
+        running: root.awakeUntil > 0
+        stdinEnabled: root.awakeUntil > 0
+        command: ["systemd-inhibit", "--no-ask-password", "--what=idle", "--who=Glass Launcher",
+            "--why=Keep Awake", "sh", "-c", "echo ready; exec cat"]
+        stdout: SplitParser {
+            onRead: line => {
+                if (line !== "ready" || !root.awakeUntil) return;
+                root.awakeInhibited = true;
+                const remaining = Math.max(1, Math.ceil((root.awakeUntil - Date.now()) / 1000));
+                root.notifyKeepAwake("Keeping system awake for " + TimerInput.durationText(remaining));
+            }
+        }
+        onExited: (code, _) => {
+            root.awakeInhibited = false;
+            if (root.awakeUntil && code !== 0) {
+                root.awakeUntil = 0;
+                root.notifyKeepAwake("Could not inhibit automatic idle actions");
+            }
+        }
+    }
 
     FileView {
         id: launchHistory
@@ -35,6 +111,31 @@ ShellRoot {
         atomicWrites: true
         printErrors: false
         onSaveFailed: error => console.warn("Could not save app launch counts:", FileViewError.toString(error))
+    }
+
+    FileView {
+        id: portHistory
+        // Preserve the port saved by the former :host command.
+        path: Quickshell.statePath("last-host-port")
+        blockLoading: true
+        blockWrites: true
+        atomicWrites: true
+        printErrors: false
+        onSaveFailed: error => console.warn("Could not save localhost port:", FileViewError.toString(error))
+    }
+
+    function parsePort(value: string): int {
+        if (!/^[0-9]+$/.test(value)) return 0;
+        const port = Number(value);
+        return port >= 1 && port <= 65535 ? port : 0;
+    }
+
+    function openPort(port: int): void {
+        if (port !== lastPort) {
+            lastPort = port;
+            portHistory.setText(String(port));
+        }
+        Quickshell.execDetached(["xdg-open", "http://localhost:" + port]);
     }
 
     function launchCount(counts: var, appId: string): int {
@@ -52,13 +153,15 @@ ShellRoot {
     function openLauncher(output: string, menu: string): void {
         if (windowLoader.active) return;
         focusedOutput = output;
-        mode = menu;
+        initialQuery = menu === "commands" ? ":" : "";
+        mode = menu === "commands" ? "open" : menu;
         windowLoader.active = true;
     }
 
     IpcHandler {
         target: "launcher"
         function open(output: string): void { root.openLauncher(output, "open"); }
+        function commands(output: string): void { root.openLauncher(output, "commands"); }
         function clipboard(output: string): void { root.openLauncher(output, "clipboard"); }
         function wallpapers(output: string): void { root.openLauncher(output, "wallpapers"); }
         function notifications(output: string): void { root.openLauncher(output, "notifications"); }
@@ -74,8 +177,11 @@ ShellRoot {
         } catch (error) {
             console.warn("Could not read app launch counts:", error);
         }
+        const savedPort = parsePort((portHistory.text() || "").trim());
+        if (savedPort) lastPort = savedPort;
+
         const mode = Quickshell.env("GLASS_LAUNCHER_OPEN");
-        if (mode === "open" || mode === "clipboard" || mode === "wallpapers" || mode === "power" || mode === "notifications" || mode === "calculator")
+        if (mode === "open" || mode === "commands" || mode === "clipboard" || mode === "wallpapers" || mode === "power" || mode === "notifications" || mode === "calculator")
             Qt.callLater(root.openLauncher, Quickshell.env("GLASS_LAUNCHER_OUTPUT") ?? "", mode);
     }
 
@@ -100,16 +206,36 @@ ShellRoot {
             property var notifications: []
             property bool notificationsFailed: false
             property var appLaunchCounts: ({})
+            property bool openedFromCommands: false
+            property string commandSearch: ""
+            readonly property bool commandSearchActive: root.mode === "open" && search.text.trim().startsWith(":")
+            readonly property var portRequest: commandSearchActive
+                ? Layout.asEnglish(search.text.trim()).match(/^:port(?:\s+(.+))?$/i) : null
+            readonly property int inspectedPort: !portRequest ? 0
+                : portRequest[1] ? root.parsePort(portRequest[1]) : root.lastPort
+            property string portDetails: ""
+            onInspectedPortChanged: {
+                portDetails = "";
+                portDelay.restart();
+            }
+            readonly property var awakeRequest: commandSearchActive
+                ? Layout.asEnglish(search.text.trim()).match(/^:keepawake(?:\s+(.+))?$/i) : null
+            readonly property string awakeArgument: awakeRequest?.[1]?.toLowerCase() ?? ""
+            readonly property var awakeDuration: awakeArgument ? TimerInput.parse(":timer " + awakeArgument) : null
+            readonly property var timerRequest: commandSearchActive ? TimerInput.parse(search.text) : null
+            property var currentFolder: null
+            property string fileError: ""
+            property var timerEntries: []
+            property bool timersLoaded: false
+            property bool timerListFailed: false
+            property string timerError: ""
             readonly property string powerQuery: root.powerMode ? search.text.trim().toLowerCase() : ""
             readonly property string expression: root.calculatorMode ? search.text.trim() : ""
             property string calculation: ""
             property bool calculationCopied: false
-            readonly property var results: root.calculatorMode ? []
-                : root.powerMode
-                ? root.powerActions.filter(action => action.name.toLowerCase().includes(powerQuery))
-                : root.wallpaperMode ? matchingWallpapers(search.text, wallpaperFiles.count)
-                : root.notificationsMode ? matchingNotifications(search.text)
-                : root.clipboardMode ? matchingClips(search.text) : matches(search.text)
+            readonly property var results: root.calculatorMode || portRequest || awakeRequest || timerRequest ? []
+                : Layout.search(commandSearchActive ? search.text.trim().slice(1) : search.text,
+                                query => panel.resultsForQuery(query), result => result.id ?? result.path ?? result)
             property int selected: root.powerMode ? 3 : 0
             property string pendingPowerAction: ""
             property string chosenPowerAction: ""
@@ -117,6 +243,8 @@ ShellRoot {
 
             Component.onCompleted: {
                 appLaunchCounts = root.launchCounts;
+                search.text = root.initialQuery;
+                search.cursorPosition = search.text.length;
                 opening = true;
                 Qt.callLater(() => {
                     if (closing) return;
@@ -136,6 +264,212 @@ ShellRoot {
             WlrLayershell.layer: WlrLayer.Overlay
             WlrLayershell.keyboardFocus: opening ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
             BackgroundEffect.blurRegion: opening && progress > 0 ? glassBlur : null
+
+            function resultsForQuery(query: string): var {
+                if (root.powerMode)
+                    return root.powerActions.filter(action => action.name.toLowerCase().includes(query.trim().toLowerCase()));
+                if (root.wallpaperMode) return matchingWallpapers(query, wallpaperFiles.count);
+                if (root.notificationsMode) return matchingNotifications(query);
+                if (root.clipboardMode) return matchingClips(query);
+                if (root.fileMode) return currentFolder ? OpenFiles.matches(currentFolder, query) : [];
+                if (root.timerMode)
+                    return timerEntries.filter(timer => timer.name.toLowerCase().includes(query.trim().toLowerCase()));
+                return commandSearchActive ? matchingCommands(query) : matches(query);
+            }
+
+            function matchingCommands(query: string): var {
+                const words = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
+                return root.systemCommands.filter(command => {
+                    const searchable = (command.name + " " + command.aliases).toLowerCase();
+                    return words.every(word => searchable.includes(word));
+                });
+            }
+
+            Timer {
+                id: portDelay
+                interval: 150
+                onTriggered: {
+                    if (!panel.inspectedPort || portLookup.running) return;
+                    portLookup.request = panel.inspectedPort;
+                    portLookup.running = true;
+                }
+            }
+
+            Process {
+                id: portLookup
+                property int request: 0
+                command: ["env", "LC_ALL=C", "ss", "-H", "-ltnup", "sport = :" + request]
+                onExited: (code, _) => {
+                    if (request !== panel.inspectedPort) portDelay.restart();
+                    else if (code !== 0) panel.portDetails = "Could not inspect port";
+                }
+                stdout: StdioCollector {
+                    onStreamFinished: {
+                        if (portLookup.request !== panel.inspectedPort) return;
+                        const rows = text.trim().split("\n").filter(Boolean);
+                        const listeners = rows.slice(0, 6).map(row => {
+                            const columns = row.trim().split(/\s+/);
+                            const processes = [...row.matchAll(/\("([^"]+)",pid=(\d+)/g)]
+                                .map(match => match[1] + " (PID " + match[2] + ")");
+                            return columns[0].toUpperCase() + "  " + columns[4] + " · "
+                                + ([...new Set(processes)].join(", ") || "Process unavailable");
+                        });
+                        if (rows.length > 6) listeners.push("+" + (rows.length - 6) + " more");
+                        panel.portDetails = listeners.join("\n") || "No listeners on port " + portLookup.request;
+                    }
+                }
+            }
+
+            Timer {
+                interval: 1000
+                repeat: true
+                triggeredOnStart: true
+                running: panel.commandSearchActive && !panel.closing
+                onTriggered: {
+                    if (!micStatus.running) micStatus.running = true;
+                }
+            }
+
+            Process {
+                id: micStatus
+                command: ["env", "LC_ALL=C", "wpctl", "get-volume", "@DEFAULT_AUDIO_SOURCE@"]
+                stdout: StdioCollector {
+                    onStreamFinished: {
+                        const volume = text.trim();
+                        root.micLabel = !volume.startsWith("Volume:") ? "Mic"
+                            : volume.includes("[MUTED]") ? "Mic Off" : "Mic On";
+                    }
+                }
+            }
+
+            function cancel(): void {
+                if (timerAction.running) return;
+                if (!openedFromCommands) {
+                    closeLauncher();
+                    return;
+                }
+                openedFromCommands = false;
+                root.mode = "open";
+                search.text = commandSearch;
+                search.cursorPosition = search.text.length;
+            }
+
+            function loadFolder(path: string): void {
+                if (fileListing.running) return;
+                fileError = "";
+                const command = ["python3", Quickshell.shellDir + "/open-files.py"];
+                if (path) command.push(path);
+                fileListing.command = command;
+                fileListing.running = true;
+            }
+
+            Process {
+                id: fileListing
+                onExited: (code, _) => {
+                    if (code !== 0 && root.fileMode && !panel.fileError)
+                        panel.fileError = "Could not list files";
+                }
+                stdout: StdioCollector {
+                    onStreamFinished: {
+                        if (!root.fileMode || !text.trim()) return;
+                        try {
+                            panel.currentFolder = JSON.parse(text);
+                            search.clear();
+                            panel.selected = 0;
+                            resultsView.positionViewAtBeginning();
+                        } catch (error) {
+                            panel.fileError = "Could not read file list";
+                        }
+                    }
+                }
+                stderr: StdioCollector {
+                    onStreamFinished: {
+                        if (root.fileMode && text.trim()) panel.fileError = text.trim();
+                    }
+                }
+            }
+
+            function updateTimers(entries: var): void {
+                const selectedUnit = results[selected]?.unit;
+                timerEntries = entries;
+                const previous = results.findIndex(timer => timer.unit === selectedUnit);
+                selected = previous >= 0 ? previous : Math.max(0, Math.min(selected, results.length - 1));
+                if (results.length) resultsView.positionViewAtIndex(selected, GridView.Contain);
+            }
+
+            function cancelTimer(): void {
+                const timer = results[selected];
+                if (timer) runTimerAction("cancel", [timer.unit]);
+            }
+
+            function runTimerAction(action: string, args: var): void {
+                if (timerAction.running || closing) return;
+                timerError = "";
+                timerAction.action = action;
+                timerAction.command = ["python3", Quickshell.shellDir + "/timers.py", action, ...args];
+                timerAction.running = true;
+            }
+
+            Timer {
+                interval: 1000
+                repeat: true
+                running: root.timerMode && !panel.closing
+                triggeredOnStart: true
+                onTriggered: {
+                    if (!timerList.running && !timerAction.running) timerList.running = true;
+                }
+            }
+
+            Process {
+                id: timerList
+                command: ["python3", Quickshell.shellDir + "/timers.py", "list"]
+                onExited: (code, _) => {
+                    if (code !== 0) panel.timerListFailed = true;
+                }
+                stdout: StdioCollector {
+                    onStreamFinished: {
+                        if (!text.trim() || !root.timerMode) return;
+                        try {
+                            panel.updateTimers(JSON.parse(text));
+                            panel.timersLoaded = true;
+                            panel.timerListFailed = false;
+                        } catch (error) {
+                            panel.timerListFailed = true;
+                            console.warn("Could not read timer list:", error);
+                        }
+                    }
+                }
+                stderr: StdioCollector {
+                    onStreamFinished: {
+                        if (text.trim()) console.warn("Could not list timers:", text.trim());
+                    }
+                }
+            }
+
+            Process {
+                id: timerAction
+                property string action: ""
+                property var request: null
+                onExited: (code, _) => {
+                    if (code !== 0) {
+                        panel.timerError = action === "start" ? "Could not start timer" : "Could not cancel timer";
+                        return;
+                    }
+                    if (action === "start") {
+                        const duration = TimerInput.durationText(request.seconds);
+                        const message = request.label ? duration + " · " + request.label : duration;
+                        Quickshell.execDetached(["notify-send", "--app-name=Glass Timer", "--", "Timer started", message]);
+                        panel.closeLauncher();
+                    } else if (!timerList.running) {
+                        timerList.running = true;
+                    }
+                }
+                stderr: StdioCollector {
+                    onStreamFinished: {
+                        if (text.trim()) console.warn("Timer command failed:", text.trim());
+                    }
+                }
+            }
 
             function matches(query: string): var {
                 const words = query.toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
@@ -175,7 +509,13 @@ ShellRoot {
             Process {
                 id: calculator
                 property string request: ""
-                command: ["qalc", "-defaults", "-nocurrencies", "-m", "650", "-t", "--", "(" + request + ")"]
+                command: ["sh", "-c", `
+                    if ! result=$(qalc -defaults -nocurrencies -m 650 -t -- "($1)"); then
+                        [ "$1" != "$2" ] || exit 1
+                        result=$(qalc -defaults -nocurrencies -m 650 -t -- "($2)") || exit 1
+                    fi
+                    printf '%s\\n' "$result"
+                `, "glass-calculator", request, Layout.asEnglish(request)]
                 environment: ({ LC_ALL: "C" })
                 onExited: (code, _) => {
                     if (request !== panel.expression && panel.expression)
@@ -320,8 +660,38 @@ ShellRoot {
             }
 
             function launch(index: int): void {
-                if (root.notificationsMode || closing || index < 0 || index >= results.length) return;
-                if (root.powerMode) {
+                if (closing || root.timerMode || root.notificationsMode) return;
+                if (portRequest) {
+                    if (inspectedPort) {
+                        root.openPort(inspectedPort);
+                        closeLauncher();
+                    }
+                    return;
+                }
+                if (awakeRequest) {
+                    if (awakeArgument === "off" || (awakeDuration?.seconds && !awakeDuration.label)) {
+                        root.setKeepAwake(awakeArgument === "off" ? 0 : awakeDuration.seconds);
+                        closeLauncher();
+                    }
+                    return;
+                }
+                if (timerRequest) {
+                    if (!timerRequest.error && !timerAction.running) {
+                        timerAction.request = timerRequest;
+                        runTimerAction("start", [String(timerRequest.seconds), timerRequest.label]);
+                    }
+                    return;
+                }
+                if (index < 0 || index >= results.length) return;
+                if (root.fileMode) {
+                    if (fileListing.running) return;
+                    const entry = results[index];
+                    if (entry.directory) {
+                        loadFolder(entry.path);
+                        return;
+                    }
+                    Quickshell.execDetached(["xdg-open", entry.path]);
+                } else if (root.powerMode) {
                     const action = results[index];
                     const uniqueSearchMatch = powerQuery.length > 0 && results.length === 1;
                     if (action.confirm && !uniqueSearchMatch && pendingPowerAction !== action.action) {
@@ -336,6 +706,45 @@ ShellRoot {
                 } else if (root.clipboardMode) {
                     Quickshell.execDetached(["sh", "-c", "printf '%s\\n' \"$1\" | cliphist decode | wl-copy",
                                              "cliphist-copy", results[index].raw]);
+                } else if (commandSearchActive) {
+                    const command = results[index];
+                    if (command.mode === "port" || command.mode === "keepawake") {
+                        search.text = ":" + command.mode + " ";
+                        search.cursorPosition = search.text.length;
+                        return;
+                    }
+                    if (command.mode === "mic") {
+                        Quickshell.execDetached(["sh", "-c", [
+                            'source="@DEFAULT_AUDIO_SOURCE@"',
+                            'if wpctl set-mute "$source" toggle && state=$(LC_ALL=C wpctl get-volume "$source"); then',
+                            '    case "$state" in',
+                            '        *"[MUTED]"*) message="Microphone muted" ;;',
+                            '        *) message="Microphone unmuted" ;;',
+                            '    esac',
+                            'else',
+                            '    message="Could not toggle microphone"',
+                            'fi',
+                            'notify-send --app-name="Glass Launcher" --icon=audio-input-microphone -- "$message"'
+                        ].join("\n")]);
+                        closeLauncher();
+                        return;
+                    }
+                    if (command.mode === "files" && fileListing.running) return;
+                    commandSearch = search.text;
+                    openedFromCommands = true;
+                    if (command.mode === "timer") {
+                        timersLoaded = false;
+                        timerListFailed = false;
+                        timerEntries = [];
+                    }
+                    root.mode = command.mode;
+                    search.clear();
+                    selected = root.powerMode ? root.powerActions.length - 1 : 0;
+                    if (root.fileMode) {
+                        currentFolder = null;
+                        loadFolder("");
+                    }
+                    return;
                 } else {
                     const app = results[index];
                     app.execute();
@@ -405,11 +814,24 @@ ShellRoot {
 
                         onTextChanged: {
                             panel.pendingPowerAction = "";
+                            panel.timerError = "";
                             panel.selected = root.powerMode && !text.trim() ? root.powerActions.length - 1 : 0;
                             resultsView.positionViewAtBeginning();
                         }
                         Keys.onPressed: event => {
-                            if (root.calculatorMode && event.key !== Qt.Key_Escape) {
+                            if (event.key === Qt.Key_Escape) {
+                                panel.cancel();
+                                event.accepted = true;
+                                return;
+                            }
+                            if (!root.calculatorMode && event.modifiers === Qt.ControlModifier) {
+                                if (event.key === Qt.Key_N || event.key === Qt.Key_P) {
+                                    panel.moveSelection(event.key === Qt.Key_N ? 1 : -1);
+                                    event.accepted = true;
+                                    return;
+                                }
+                            }
+                            if (root.calculatorMode) {
                                 if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
                                     if (panel.calculation) {
                                         panel.copyCalculation();
@@ -420,7 +842,11 @@ ShellRoot {
                                 return;
                             }
                             switch (event.key) {
-                            case Qt.Key_Escape: panel.closeLauncher(); break;
+                            case Qt.Key_Backspace:
+                                if (!root.fileMode || search.text.length || event.modifiers !== Qt.NoModifier) return;
+                                if (!event.isAutoRepeat && panel.currentFolder?.parent)
+                                    panel.loadFolder(panel.currentFolder.parent);
+                                break;
                             case Qt.Key_Down: panel.moveSelection(resultsView.columns); break;
                             case Qt.Key_Up: panel.moveSelection(-resultsView.columns); break;
                             case Qt.Key_Right:
@@ -432,6 +858,10 @@ ShellRoot {
                                 panel.moveSelection(-1);
                                 break;
                             case Qt.Key_Delete:
+                                if (root.timerMode && event.modifiers === Qt.ControlModifier) {
+                                    if (!event.isAutoRepeat) panel.cancelTimer();
+                                    break;
+                                }
                                 if (!root.clipboardMode) return;
                                 if (event.modifiers === Qt.ControlModifier) panel.manageClipboard(false);
                                 else if (event.modifiers === Qt.AltModifier) panel.manageClipboard(true);
@@ -439,7 +869,7 @@ ShellRoot {
                                 break;
                             case Qt.Key_Return:
                             case Qt.Key_Enter:
-                                if (!root.powerMode || !event.isAutoRepeat)
+                                if (!event.isAutoRepeat)
                                     panel.launch(panel.selected);
                                 break;
                             default: return;
@@ -451,9 +881,11 @@ ShellRoot {
                             anchors.verticalCenter: parent.verticalCenter
                             visible: search.text.length === 0
                             text: root.calculatorMode ? "Enter an expression…"
+                                  : root.fileMode ? "Find files… · Backspace to go up"
+                                  : root.timerMode ? "Filter timers… · Ctrl+Delete to cancel"
                                   : root.powerMode ? "Search power actions…"
                                   : root.notificationsMode ? "Search notifications…"
-                                  : root.wallpaperMode ? "Search wallpapers…" : root.clipboardMode ? "Search clipboard…" : "Search apps…"
+                                  : root.wallpaperMode ? "Search wallpapers…" : root.clipboardMode ? "Search clipboard…" : "Search apps or type : for commands…"
                             color: "#b8" + Theme.foreground.slice(1)
                             font.pixelSize: 17
                         }
@@ -509,6 +941,19 @@ ShellRoot {
                     }
                 }
 
+                Text {
+                    id: panelStatus
+                    anchors { bottom: parent.bottom; left: parent.left; right: parent.right; margins: 18 }
+                    visible: text.length > 0
+                    text: root.fileMode && panel.currentFolder
+                        ? panel.fileError || panel.currentFolder.path : panel.timerError
+                    textFormat: Text.PlainText
+                    horizontalAlignment: Text.AlignHCenter
+                    elide: Qt.ElideLeft
+                    color: Theme.foreground
+                    font.pixelSize: 14
+                }
+
                 GridView {
                     id: resultsView
                     visible: !root.calculatorMode
@@ -518,7 +963,8 @@ ShellRoot {
                     keyNavigationEnabled: false
                     anchors {
                         top: searchBox.bottom; left: parent.left; right: parent.right; bottom: parent.bottom
-                        topMargin: 12; leftMargin: 18; rightMargin: 18; bottomMargin: 18
+                        topMargin: 12; leftMargin: 18; rightMargin: 18
+                        bottomMargin: panelStatus.visible ? 42 : 18
                     }
                     clip: true
                     model: panel.results
@@ -543,7 +989,8 @@ ShellRoot {
                             source: {
                                 if (root.wallpaperMode) return row.modelData.url;
                                 if (root.notificationsMode || root.clipboardMode || root.powerMode) return "";
-                                const icon = row.modelData.icon;
+                                const icon = root.fileMode ? (row.modelData.directory ? "folder" : "text-x-generic")
+                                    : root.timerMode ? "chronometer" : row.modelData.icon;
                                 if (icon.startsWith("/")) return "file://" + encodeURI(icon).replace(/#/g, "%23").replace(/\?/g, "%3F");
                                 return Quickshell.iconPath(icon, true)
                                     || Quickshell.iconPath("application-x-executable", true);
@@ -612,7 +1059,9 @@ ShellRoot {
                             text: root.powerMode && panel.pendingPowerAction === row.modelData.action
                                 ? "Confirm " + row.modelData.name.toLowerCase()
                                 : root.notificationsMode ? ""
-                                : root.clipboardMode ? (row.modelData.preview || "Clipboard entry") : row.modelData.name
+                                : root.clipboardMode ? (row.modelData.preview || "Clipboard entry")
+                                : root.timerMode ? row.modelData.name + " · " + TimerInput.durationText(row.modelData.seconds)
+                                : row.modelData.name
                             textFormat: Text.PlainText
                             elide: Text.ElideRight
                             color: Theme.foreground
@@ -629,12 +1078,36 @@ ShellRoot {
 
                     Text {
                         anchors.centerIn: parent
+                        width: Math.max(0, parent.width - 24)
+                        wrapMode: Text.WordWrap
+                        horizontalAlignment: Text.AlignHCenter
+                        textFormat: Text.PlainText
                         visible: resultsView.count === 0 || panel.clipboardFailed || panel.notificationsFailed
-                        text: root.powerMode ? "No matching actions"
+                        text: panel.portRequest
+                              ? (panel.inspectedPort
+                                  ? (panel.portDetails || "Checking port…") + "\n\nOpen http://localhost:" + panel.inspectedPort + "  ↵"
+                                  : "Enter a port between 1 and 65535")
+                              : panel.awakeRequest
+                              ? (panel.awakeArgument === "off" ? "Restore automatic idle actions  ↵"
+                                  : panel.awakeDuration?.seconds && !panel.awakeDuration.label
+                                  ? "Keep awake for " + TimerInput.durationText(panel.awakeDuration.seconds) + "  ↵"
+                                  : (root.awakeUntil ? "Keep Awake is active\n" : "") + "Enter a duration such as 30m, or type off")
+                              : panel.timerRequest
+                              ? (timerAction.running ? "Starting timer…"
+                                  : panel.timerRequest.error || ("Start timer for " + TimerInput.durationText(panel.timerRequest.seconds)
+                                      + (panel.timerRequest.label ? " · " + panel.timerRequest.label : "") + "  ↵"))
+                              : root.fileMode ? (panel.fileError && !panel.currentFolder ? panel.fileError
+                                  : fileListing.running ? "Loading files…"
+                                  : search.text.trim() ? "No matching files" : "Folder is empty")
+                              : root.timerMode ? (panel.timerListFailed ? "Timers unavailable"
+                                  : !panel.timersLoaded ? "Loading timers…"
+                                  : search.text.trim() ? "No matching timers" : "No active timers")
+                              : root.powerMode ? "No matching actions"
                               : root.wallpaperMode ? (search.text.length ? "No matching wallpapers" : "No wallpapers found")
                               : root.notificationsMode ? (panel.notificationsFailed ? "Notifications unavailable"
                                   : notificationList.running ? "Loading notifications…"
                                   : search.text.trim() ? "No matching notifications" : "No notifications")
+                              : panel.commandSearchActive ? "No matching commands"
                               : !root.clipboardMode ? "No apps found"
                               : panel.clipboardFailed ? "Clipboard history unavailable"
                               : clipboardList.running ? "Loading history…"
