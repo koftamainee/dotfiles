@@ -16,7 +16,8 @@ fi
 
 "$config_home/niri/scripts/IdleNotice.sh" dismiss || true
 
-if ! command -v hyprlock >/dev/null || [[ ! -f /etc/pam.d/hyprlock ]]; then
+locker="$HOME/.local/bin/hyprlock"
+if [[ ! -x $locker || ! -r /etc/pam.d/swaylock ]]; then
     if [[ $mode == sleep ]]; then
         swaylock --daemonize --color 101013 && systemctl suspend
     else
@@ -27,12 +28,12 @@ fi
 
 config="$config_home/hypr/hyprlock.conf"
 if [[ $mode == lock ]]; then
-    exec hyprlock --config "$config"
+    exec "$locker" --config "$config"
 fi
 
 # Hyprlock 0.9.7 logs this from the compositor's locked callback.
 # Leave the session locked if suspend fails.
-stdbuf -oL -eL hyprlock --config "$config" 2>&1 | (
+stdbuf -oL -eL "$locker" --config "$config" 2>&1 | (
     requested=false
     while IFS= read -r line; do
         printf '%s\n' "$line"

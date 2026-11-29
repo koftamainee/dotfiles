@@ -2,10 +2,12 @@
 set -euo pipefail
 
 packages=(
-    base-devel curl git jq psmisc
+    base-devel curl git jq psmisc cmake ninja pkgconf
+    hyprwayland-scanner hyprlang hyprutils hyprgraphics wayland wayland-protocols
+    libglvnd libxkbcommon cairo pango libdrm mesa sdbus-cpp pam
     niri xwayland-satellite waybar quickshell qt6-shadertools
     xdg-desktop-portal xdg-desktop-portal-gnome xdg-desktop-portal-gtk
-    polkit-gnome gnome-keyring awww mako libnotify swayidle hyprlock swaylock
+    polkit-gnome gnome-keyring awww mako libnotify swayidle swaylock
     wl-clipboard cliphist libqalculate brightnessctl playerctl
     pipewire pipewire-audio pipewire-pulse wireplumber sound-theme-freedesktop power-profiles-daemon
     ghostty nautilus blueman bluez bluez-utils pavucontrol firefox telegram-desktop steam
