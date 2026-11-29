@@ -22,6 +22,7 @@ ShellRoot {
     readonly property bool fileMode: mode === "files"
     readonly property bool timerMode: mode === "timer"
     readonly property bool calculatorMode: mode === "calculator"
+    readonly property bool pickMode: mode === "pick"
     readonly property bool powerMode: mode === "power"
     property string micLabel: "Mic"
     readonly property var powerActions: [
@@ -36,11 +37,14 @@ ShellRoot {
         { name: "Open File", mode: "files", icon: "document-open", aliases: "открыть файл" },
         { name: "Port", mode: "port", icon: "network-wired", aliases: "localhost listener socket порт" },
         { name: "Keep Awake", mode: "keepawake", icon: "preferences-system-power", aliases: "keepawake idle sleep сон" },
+        { name: "Screensaver", mode: "saver", icon: "preferences-desktop-screensaver", aliases: "saver liquid fluid скринсейвер заставка" },
+        { name: "Pick Color", mode: "pick", icon: "color-select", aliases: "eyedropper hex rgb цвет пипетка" },
         { name: micLabel, mode: "mic", icon: "audio-input-microphone", aliases: "microphone mute микрофон" }
     ]
     readonly property bool wideMenu: clipboardMode || wallpaperMode
     readonly property var apps: DesktopEntries.applications.values
     property var launchCounts: ({})
+    property var pickedColors: []
     property int lastPort: 8080
     property double awakeUntil: 0
     property bool awakeInhibited: false
@@ -124,6 +128,21 @@ ShellRoot {
         onSaveFailed: error => console.warn("Could not save localhost port:", FileViewError.toString(error))
     }
 
+    FileView {
+        id: colorHistory
+        path: Quickshell.statePath("picked-colors.json")
+        blockLoading: true
+        blockWrites: true
+        atomicWrites: true
+        printErrors: false
+        onSaveFailed: error => console.warn("Could not save color history:", FileViewError.toString(error))
+    }
+
+    function rememberColor(hex: string): void {
+        pickedColors = [hex, ...pickedColors.filter(color => color !== hex)].slice(0, 8);
+        colorHistory.setText(JSON.stringify(pickedColors));
+    }
+
     function parsePort(value: string): int {
         if (!/^[0-9]+$/.test(value)) return 0;
         const port = Number(value);
@@ -151,7 +170,7 @@ ShellRoot {
     }
 
     function openLauncher(output: string, menu: string): void {
-        if (windowLoader.active) return;
+        if (windowLoader.active || saverLoader.active) return;
         focusedOutput = output;
         initialQuery = menu === "commands" ? ":" : "";
         mode = menu === "commands" ? "open" : menu;
@@ -177,12 +196,36 @@ ShellRoot {
         } catch (error) {
             console.warn("Could not read app launch counts:", error);
         }
+        try {
+            const saved = JSON.parse(colorHistory.text() || "[]");
+            if (Array.isArray(saved))
+                pickedColors = [...new Set(saved.filter(color => typeof color === "string"
+                    && /^#[0-9a-f]{6}$/.test(color)))].slice(0, 8);
+        } catch (error) {
+            console.warn("Could not read color history:", error);
+        }
         const savedPort = parsePort((portHistory.text() || "").trim());
         if (savedPort) lastPort = savedPort;
 
         const mode = Quickshell.env("GLASS_LAUNCHER_OPEN");
         if (mode === "open" || mode === "commands" || mode === "clipboard" || mode === "wallpapers" || mode === "power" || mode === "notifications" || mode === "calculator")
             Qt.callLater(root.openLauncher, Quickshell.env("GLASS_LAUNCHER_OUTPUT") ?? "", mode);
+    }
+
+    LazyLoader {
+        id: saverLoader
+        active: false
+
+        DesktopSaver {
+            screen: Quickshell.screens.find(output => output.name === root.focusedOutput)
+                ?? Quickshell.screens[0] ?? null
+            onExitRequested: Qt.callLater(() => saverLoader.active = false)
+            onCaptureFailed: {
+                Quickshell.execDetached(["notify-send", "--app-name=Glass Launcher", "--",
+                    "Could not capture the desktop for the screensaver"]);
+                Qt.callLater(() => saverLoader.active = false);
+            }
+        }
     }
 
     // Give each opening its own Wayland surface and capture context.
@@ -208,6 +251,8 @@ ShellRoot {
             property var appLaunchCounts: ({})
             property bool openedFromCommands: false
             property string commandSearch: ""
+            property bool pickingColor: false
+            property string pickStatus: ""
             readonly property bool commandSearchActive: root.mode === "open" && search.text.trim().startsWith(":")
             readonly property var portRequest: commandSearchActive
                 ? Layout.asEnglish(search.text.trim()).match(/^:port(?:\s+(.+))?$/i) : null
@@ -239,6 +284,7 @@ ShellRoot {
             property int selected: root.powerMode ? 3 : 0
             property string pendingPowerAction: ""
             property string chosenPowerAction: ""
+            property bool startScreensaver: false
             onSelectedChanged: pendingPowerAction = ""
 
             Component.onCompleted: {
@@ -254,7 +300,7 @@ ShellRoot {
             }
 
             screen: targetScreen
-            visible: true
+            visible: !pickingColor
             mask: opening ? cardInput : emptyInput
             implicitWidth: cardWidth
             implicitHeight: cardHeight
@@ -262,10 +308,17 @@ ShellRoot {
             exclusionMode: ExclusionMode.Ignore
             WlrLayershell.namespace: "glass-launcher"
             WlrLayershell.layer: WlrLayer.Overlay
-            WlrLayershell.keyboardFocus: opening ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+            WlrLayershell.keyboardFocus: opening && !pickingColor ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
             BackgroundEffect.blurRegion: opening && progress > 0 ? glassBlur : null
 
             function resultsForQuery(query: string): var {
+                if (root.pickMode) {
+                    const colors = root.pickedColors.map(hex => {
+                        const rgb = hex.slice(1).match(/../g).map(channel => parseInt(channel, 16));
+                        return { id: hex, hex, rgb: "rgb(" + rgb.join(", ") + ")" };
+                    }).filter(color => (color.hex + " " + color.rgb).includes(query.trim().toLowerCase()));
+                    return [...colors, { id: "pick", name: "Pick from screen", icon: "color-select" }];
+                }
                 if (root.powerMode)
                     return root.powerActions.filter(action => action.name.toLowerCase().includes(query.trim().toLowerCase()));
                 if (root.wallpaperMode) return matchingWallpapers(query, wallpaperFiles.count);
@@ -340,6 +393,69 @@ ShellRoot {
                             : volume.includes("[MUTED]") ? "Mic Off" : "Mic On";
                     }
                 }
+            }
+
+            function startColorPick(): void {
+                if (pickingColor || colorCopy.running) return;
+                pickStatus = "";
+                pickingColor = true;
+                colorPickDelay.start();
+            }
+
+            Timer {
+                id: colorPickDelay
+                // Let Niri unmap the launcher before starting its screen picker.
+                interval: 125
+                onTriggered: colorPicker.running = true
+            }
+
+            Process {
+                id: colorPicker
+                command: ["/usr/bin/env", "niri", "msg", "--json", "pick-color"]
+                stdout: StdioCollector { id: pickedColorOutput }
+                onExited: (code, _) => panel.finishColorPick(code === 0 ? pickedColorOutput.text : "")
+            }
+
+            function finishColorPick(output: string): void {
+                try {
+                    const color = JSON.parse(output);
+                    if (color !== null) {
+                        const channels = color.rgb;
+                        if (!Array.isArray(channels) || channels.length !== 3 || !channels.every(Number.isFinite))
+                            throw new Error("Invalid RGB values");
+                        const hex = "#" + channels.map(channel =>
+                            Math.round(Math.max(0, Math.min(1, channel)) * 255).toString(16).padStart(2, "0")).join("");
+                        root.rememberColor(hex);
+                        search.clear();
+                        selected = 0;
+                        resultsView.positionViewAtBeginning();
+                    }
+                } catch (error) {
+                    pickStatus = "Could not pick a color";
+                }
+                pickingColor = false;
+                Qt.callLater(() => search.forceActiveFocus());
+            }
+
+            Process {
+                id: colorCopy
+                property string value: ""
+                command: ["/usr/bin/env", "wl-copy", "--", value]
+                onExited: (code, _) => {
+                    if (code === 0) panel.closeLauncher();
+                    else panel.pickStatus = "Could not copy color";
+                }
+            }
+
+            function activateColor(index: int, useRgb: bool): void {
+                const color = results[index];
+                if (!color || colorCopy.running) return;
+                if (!color.hex) {
+                    startColorPick();
+                    return;
+                }
+                colorCopy.value = useRgb ? color.rgb : color.hex;
+                colorCopy.running = true;
             }
 
             function cancel(): void {
@@ -683,6 +799,10 @@ ShellRoot {
                     return;
                 }
                 if (index < 0 || index >= results.length) return;
+                if (root.pickMode) {
+                    activateColor(index, false);
+                    return;
+                }
                 if (root.fileMode) {
                     if (fileListing.running) return;
                     const entry = results[index];
@@ -729,6 +849,11 @@ ShellRoot {
                         closeLauncher();
                         return;
                     }
+                    if (command.mode === "saver") {
+                        startScreensaver = true;
+                        closeLauncher();
+                        return;
+                    }
                     if (command.mode === "files" && fileListing.running) return;
                     commandSearch = search.text;
                     openedFromCommands = true;
@@ -740,6 +865,7 @@ ShellRoot {
                     root.mode = command.mode;
                     search.clear();
                     selected = root.powerMode ? root.powerActions.length - 1 : 0;
+                    if (root.pickMode) startColorPick();
                     if (root.fileMode) {
                         currentFolder = null;
                         loadFolder("");
@@ -762,8 +888,10 @@ ShellRoot {
                 interval: 125
                 onTriggered: {
                     const action = panel.chosenPowerAction;
+                    const startSaver = panel.startScreensaver;
                     Qt.callLater(() => {
                         windowLoader.active = false;
+                        if (startSaver) saverLoader.active = true;
                         if (action)
                             Quickshell.execDetached([Quickshell.env("HOME") + "/.config/niri/scripts/PowerAction.sh", action]);
                     });
@@ -831,6 +959,11 @@ ShellRoot {
                                     return;
                                 }
                             }
+                            if (root.pickMode && event.modifiers === Qt.ControlModifier && event.key === Qt.Key_R) {
+                                if (!event.isAutoRepeat) panel.startColorPick();
+                                event.accepted = true;
+                                return;
+                            }
                             if (root.calculatorMode) {
                                 if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
                                     if (panel.calculation) {
@@ -869,8 +1002,12 @@ ShellRoot {
                                 break;
                             case Qt.Key_Return:
                             case Qt.Key_Enter:
-                                if (!event.isAutoRepeat)
-                                    panel.launch(panel.selected);
+                                if (!event.isAutoRepeat) {
+                                    if (root.pickMode)
+                                        panel.activateColor(panel.selected, (event.modifiers & Qt.ShiftModifier) !== 0);
+                                    else
+                                        panel.launch(panel.selected);
+                                }
                                 break;
                             default: return;
                             }
@@ -881,6 +1018,7 @@ ShellRoot {
                             anchors.verticalCenter: parent.verticalCenter
                             visible: search.text.length === 0
                             text: root.calculatorMode ? "Enter an expression…"
+                                  : root.pickMode ? "Filter recent colors…"
                                   : root.fileMode ? "Find files… · Backspace to go up"
                                   : root.timerMode ? "Filter timers… · Ctrl+Delete to cancel"
                                   : root.powerMode ? "Search power actions…"
@@ -945,7 +1083,8 @@ ShellRoot {
                     id: panelStatus
                     anchors { bottom: parent.bottom; left: parent.left; right: parent.right; margins: 18 }
                     visible: text.length > 0
-                    text: root.fileMode && panel.currentFolder
+                    text: root.pickMode ? (panel.pickStatus || "Enter · Copy HEX    Shift+Enter · Copy RGB    Ctrl+R · Pick")
+                        : root.fileMode && panel.currentFolder
                         ? panel.fileError || panel.currentFolder.path : panel.timerError
                     textFormat: Text.PlainText
                     horizontalAlignment: Text.AlignHCenter
@@ -985,8 +1124,9 @@ ShellRoot {
                             anchors { left: parent.left; leftMargin: 12; verticalCenter: parent.verticalCenter }
                             width: root.wallpaperMode ? 108 : 24
                             height: root.wallpaperMode ? 66 : 24
-                            visible: !root.notificationsMode && !root.powerMode && !root.clipboardMode && (!root.wallpaperMode || row.modelData.url !== "")
+                            visible: !swatch.visible && !root.notificationsMode && !root.powerMode && !root.clipboardMode && (!root.wallpaperMode || row.modelData.url !== "")
                             source: {
+                                if (root.pickMode && row.modelData.hex) return "";
                                 if (root.wallpaperMode) return row.modelData.url;
                                 if (root.notificationsMode || root.clipboardMode || root.powerMode) return "";
                                 const icon = root.fileMode ? (row.modelData.directory ? "folder" : "text-x-generic")
@@ -1006,6 +1146,17 @@ ShellRoot {
                                 color: Theme.silver
                                 font.pixelSize: 21
                             }
+                        }
+
+                        Rectangle {
+                            id: swatch
+                            anchors { left: parent.left; leftMargin: 12; verticalCenter: parent.verticalCenter }
+                            width: 24
+                            height: 24
+                            radius: 5
+                            visible: root.pickMode && !!row.modelData.hex
+                            color: visible ? row.modelData.hex : "transparent"
+                            border.color: "#75ffffff"
                         }
 
                         Text {
@@ -1050,7 +1201,7 @@ ShellRoot {
                         Text {
                             visible: !root.notificationsMode
                             anchors {
-                                left: root.powerMode ? powerGlyph.right : appIcon.visible ? appIcon.right : parent.left
+                                left: root.powerMode ? powerGlyph.right : swatch.visible ? swatch.right : appIcon.visible ? appIcon.right : parent.left
                                 leftMargin: 12
                                 right: parent.right
                                 rightMargin: 12
@@ -1061,6 +1212,7 @@ ShellRoot {
                                 : root.notificationsMode ? ""
                                 : root.clipboardMode ? (row.modelData.preview || "Clipboard entry")
                                 : root.timerMode ? row.modelData.name + " · " + TimerInput.durationText(row.modelData.seconds)
+                                : swatch.visible ? row.modelData.hex + "    " + row.modelData.rgb
                                 : row.modelData.name
                             textFormat: Text.PlainText
                             elide: Text.ElideRight
